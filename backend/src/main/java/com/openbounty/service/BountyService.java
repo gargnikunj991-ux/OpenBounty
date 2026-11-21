@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.request.bounty.BountyCreateRequest;
 import com.openbounty.dto.response.bounty.BountyCancelResponse;
 import com.openbounty.dto.response.bounty.BountyResponse;
@@ -22,6 +23,9 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -56,6 +60,11 @@ public class BountyService {
      * @return Detailed representation of the created bounty
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
+    })
     public BountyResponse createBounty(BountyCreateRequest request, UserPrincipal currentUser) {
         log.info("User '{}' (ID: {}) creating new bounty with title: '{}'",
                 currentUser.getEmail(), currentUser.getId(), request.getTitle());
@@ -117,6 +126,11 @@ public class BountyService {
      * @return Standardized paginated envelope containing compact bounty cards
      */
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheConfig.BOUNTIES_LIST_CACHE,
+            key = "T(String).format('%s:%s:%s:%d:%d:%s', #status, #category, #search, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString())",
+            condition = "#pageable != null"
+    )
     public PagedResponse<BountySummaryResponse> getBounties(
             BountyStatus status,
             BountyCategory category,
@@ -146,6 +160,7 @@ public class BountyService {
      * @return Full detailed representation of the bounty
      */
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.BOUNTY_DETAILS_CACHE, key = "#id")
     public BountyResponse getBountyById(Long id) {
         Bounty bounty = bountyRepository.findWithDetailsById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Bounty", "id", id));
@@ -163,6 +178,12 @@ public class BountyService {
      * @return Confirmation payload
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, key = "#bountyId"),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
+    })
     public BountyCancelResponse cancelBounty(Long bountyId, UserPrincipal currentUser) {
         log.info("Cancellation requested for bounty ID: {} by user ID: {}", bountyId, currentUser.getId());
 

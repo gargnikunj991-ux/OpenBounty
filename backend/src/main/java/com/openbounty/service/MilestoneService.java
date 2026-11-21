@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.request.milestone.MilestoneSubmitRequest;
 import com.openbounty.dto.response.common.ApiResponse;
 import com.openbounty.dto.response.milestone.MilestoneApproveResponse;
@@ -24,6 +25,8 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +63,11 @@ public class MilestoneService {
      * @return Updated milestone response
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true)
+    })
     public MilestoneResponse submitDeliverable(Long milestoneId, MilestoneSubmitRequest request, UserPrincipal currentUser) {
         log.info("Deliverable submission requested for milestone ID: {} by user ID: {}", milestoneId, currentUser.getId());
 
@@ -155,6 +163,12 @@ public class MilestoneService {
      * @return Approval response detailing milestone and bounty statuses
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
+    })
     public MilestoneApproveResponse approveMilestone(Long milestoneId, UserPrincipal currentUser) {
         log.info("Milestone approval requested for milestone ID: {} by user ID: {}", milestoneId, currentUser.getId());
 
@@ -247,6 +261,10 @@ public class MilestoneService {
      * @return Confirmation response
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true)
+    })
     public ApiResponse requestRevision(Long milestoneId, String feedbackNotes, UserPrincipal currentUser) {
         log.info("Revision requested for milestone ID: {} by user ID: {}", milestoneId, currentUser.getId());
 

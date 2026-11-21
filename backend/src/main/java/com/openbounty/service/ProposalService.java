@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.request.milestone.MilestoneCreateRequest;
 import com.openbounty.dto.request.proposal.ProposalCreateRequest;
 import com.openbounty.dto.response.proposal.ProposalAcceptResponse;
@@ -26,6 +27,8 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +57,11 @@ public class ProposalService {
      * @return Detailed proposal response
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, key = "#bountyId"),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true)
+    })
     public ProposalResponse submitProposal(Long bountyId, ProposalCreateRequest request, UserPrincipal currentUser) {
         log.info("User '{}' (ID: {}) submitting proposal for bounty ID: {}",
                 currentUser.getEmail(), currentUser.getId(), bountyId);
@@ -194,6 +202,11 @@ public class ProposalService {
      * @return Confirmation payload
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true)
+    })
     public ProposalAcceptResponse acceptProposal(Long proposalId, UserPrincipal currentUser) {
         log.info("Proposal acceptance requested for proposal ID: {} by user ID: {}", proposalId, currentUser.getId());
 
@@ -263,6 +276,10 @@ public class ProposalService {
      * @return Rejection confirmation payload
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true)
+    })
     public ProposalRejectResponse rejectProposal(Long proposalId, UserPrincipal currentUser) {
         log.info("Proposal rejection requested for proposal ID: {} by user ID: {}", proposalId, currentUser.getId());
 

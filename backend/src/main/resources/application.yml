@@ -33,6 +33,16 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     validate-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+  cache:
+    type: ${CACHE_TYPE:redis}
+    redis:
+      time-to-live: 300000
+      cache-null-values: false
 
 # Spring Boot Actuator (Health & Metrics Monitoring)
 management:
