@@ -38,11 +38,21 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2000ms
+      repositories:
+        enabled: false
   cache:
     type: ${CACHE_TYPE:redis}
     redis:
       time-to-live: 300000
       cache-null-values: false
+
+openbounty:
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    redis-enabled: ${RATE_LIMIT_REDIS_ENABLED:true}
+    auth-requests-per-minute: ${RATE_LIMIT_AUTH_RPM:20}
+    proposal-requests-per-minute: ${RATE_LIMIT_PROPOSAL_RPM:15}
+    general-requests-per-minute: ${RATE_LIMIT_GENERAL_RPM:120}
 
 # Spring Boot Actuator (Health & Metrics Monitoring)
 management:

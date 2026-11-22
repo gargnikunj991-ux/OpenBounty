@@ -17,6 +17,20 @@ spring:
     validate-on-migrate: true
   cache:
     type: none
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+openbounty:
+  rate-limit:
+    enabled: false
+    redis-enabled: false
+
+management:
+  health:
+    redis:
+      enabled: false
 
 jwt:
   secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
