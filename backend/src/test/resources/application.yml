@@ -28,6 +28,10 @@ openbounty:
     redis-enabled: false
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
   health:
     redis:
       enabled: false

@@ -59,10 +59,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when_authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 # JWT Configuration
 jwt:
@@ -81,7 +84,7 @@ springdoc:
 # Structured Logging Configuration
 logging:
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{correlationId:-NO_TRACE}] %-5level %logger{36} - %msg%n"
   level:
     root: INFO
     com.openbounty: DEBUG

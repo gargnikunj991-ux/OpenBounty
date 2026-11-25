@@ -1,6 +1,7 @@
 package com.openbounty.service;
 
 import com.openbounty.config.CacheConfig;
+import com.openbounty.config.OpenBountyMetrics;
 import com.openbounty.dto.request.milestone.MilestoneSubmitRequest;
 import com.openbounty.dto.response.common.ApiResponse;
 import com.openbounty.dto.response.milestone.MilestoneApproveResponse;
@@ -25,6 +26,7 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,9 @@ public class MilestoneService {
     private final ProposalRepository proposalRepository;
     private final BountyRepository bountyRepository;
     private final UserRepository userRepository;
+
+    @Autowired(required = false)
+    private OpenBountyMetrics metrics;
 
     /**
      * Submits verified deliverable proof for a milestone.
@@ -170,6 +175,7 @@ public class MilestoneService {
             @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
     })
     public MilestoneApproveResponse approveMilestone(Long milestoneId, UserPrincipal currentUser) {
+        long startNanos = System.nanoTime();
         log.info("Milestone approval requested for milestone ID: {} by user ID: {}", milestoneId, currentUser.getId());
 
         // Lock milestone row to eliminate concurrent duplicate approval calls
@@ -239,6 +245,10 @@ public class MilestoneService {
             log.info("Auto-Completion: All {} milestones approved for proposal ID: {}. Bounty ID: {} transitioned to COMPLETED. Developer ID: {} awarded +20 reputation (Total: {}).",
                     totalMilestones, proposal.getId(), bounty.getId(), developer.getId(), developer.getReputationScore());
             message = "Milestone approved. All deliverables verified; bounty marked as COMPLETED.";
+        }
+
+        if (metrics != null) {
+            metrics.recordMilestoneApproved(System.nanoTime() - startNanos);
         }
 
         return MilestoneApproveResponse.builder()

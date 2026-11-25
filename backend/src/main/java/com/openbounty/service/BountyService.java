@@ -1,6 +1,7 @@
 package com.openbounty.service;
 
 import com.openbounty.config.CacheConfig;
+import com.openbounty.config.OpenBountyMetrics;
 import com.openbounty.dto.request.bounty.BountyCreateRequest;
 import com.openbounty.dto.response.bounty.BountyCancelResponse;
 import com.openbounty.dto.response.bounty.BountyResponse;
@@ -23,6 +24,7 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -51,6 +53,9 @@ public class BountyService {
     private final BountyRepository bountyRepository;
     private final UserRepository userRepository;
     private final ProposalRepository proposalRepository;
+
+    @Autowired(required = false)
+    private OpenBountyMetrics metrics;
 
     /**
      * Creates a new technical challenge posted by an authenticated client.
@@ -110,6 +115,9 @@ public class BountyService {
                 .build();
 
         Bounty savedBounty = bountyRepository.save(bounty);
+        if (metrics != null) {
+            metrics.recordBountyFunded(savedBounty.getRewardAmount());
+        }
         log.info("Bounty created successfully with ID: {} by client ID: {}", savedBounty.getId(), client.getId());
 
         return BountyResponse.from(savedBounty);

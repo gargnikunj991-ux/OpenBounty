@@ -86,8 +86,8 @@ public class SecurityConfig {
                 "https://*.openbounty.dev"
         ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "Idempotency-Key"));
-        configuration.setExposedHeaders(List.of("Authorization", "Idempotency-Key", "Idempotent-Replayed"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "Idempotency-Key", "X-Correlation-ID"));
+        configuration.setExposedHeaders(List.of("Authorization", "Idempotency-Key", "Idempotent-Replayed", "X-Correlation-ID"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
