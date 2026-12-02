@@ -8,8 +8,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.domain.Page;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Generic standardized envelope for paginated API responses.
@@ -50,7 +52,7 @@ public class PagedResponse<T> {
 
     public static <T> PagedResponse<T> from(Page<T> page) {
         return PagedResponse.<T>builder()
-                .content(page.getContent())
+                .content(new ArrayList<>(page.getContent()))
                 .pageNumber(page.getNumber())
                 .pageSize(page.getSize())
                 .totalElements(page.getTotalElements())
@@ -62,7 +64,7 @@ public class PagedResponse<T> {
     }
 
     public static <E, T> PagedResponse<T> from(Page<E> page, Function<E, T> mapper) {
-        List<T> content = page.getContent().stream().map(mapper).toList();
+        List<T> content = page.getContent().stream().map(mapper).collect(Collectors.toCollection(ArrayList::new));
         return PagedResponse.<T>builder()
                 .content(content)
                 .pageNumber(page.getNumber())

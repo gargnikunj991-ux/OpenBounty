@@ -1,0 +1,211 @@
+package com.openbounty.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openbounty.dto.request.bounty.BountyCreateRequest;
+import com.openbounty.enums.BountyCategory;
+import com.openbounty.enums.BountyStatus;
+import com.openbounty.enums.MilestoneStatus;
+import com.openbounty.enums.ProposalStatus;
+import com.openbounty.enums.Role;
+import com.openbounty.model.Bounty;
+import com.openbounty.model.Milestone;
+import com.openbounty.model.Proposal;
+import com.openbounty.model.User;
+import com.openbounty.repository.BountyRepository;
+import com.openbounty.repository.LedgerEntryRepository;
+import com.openbounty.repository.LedgerTransactionRepository;
+import com.openbounty.repository.MilestoneRepository;
+import com.openbounty.repository.ProposalRepository;
+import com.openbounty.repository.RefreshTokenRepository;
+import com.openbounty.repository.ReviewRepository;
+import com.openbounty.repository.UserRepository;
+import com.openbounty.security.CorrelationIdFilter;
+import com.openbounty.security.JwtService;
+import com.openbounty.service.EscrowLedgerService;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@AutoConfigureObservability
+@DisplayName("Observability, Prometheus Telemetry & Correlation ID Tracing Tests")
+class ObservabilityTelemetryIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EscrowLedgerService escrowLedgerService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private BountyRepository bountyRepository;
+
+    @Autowired
+    private ProposalRepository proposalRepository;
+
+    @Autowired
+    private MilestoneRepository milestoneRepository;
+
+    @Autowired
+    private ReviewRepository reviewRepository;
+
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private LedgerEntryRepository ledgerEntryRepository;
+
+    @Autowired
+    private LedgerTransactionRepository ledgerTransactionRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private User client;
+    private User dev;
+    private String clientToken;
+
+    @BeforeEach
+    void setUp() {
+        ledgerEntryRepository.deleteAll();
+        ledgerTransactionRepository.deleteAll();
+        reviewRepository.deleteAll();
+        milestoneRepository.deleteAll();
+        proposalRepository.deleteAll();
+        bountyRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
+        userRepository.deleteAll();
+
+        client = userRepository.save(User.builder()
+                .name("Telemetry Client")
+                .email("telemetry.client@acme.io")
+                .password(passwordEncoder.encode("Pass1234!"))
+                .role(Role.ROLE_CLIENT)
+                .reputationScore(50)
+                .build());
+
+        dev = userRepository.save(User.builder()
+                .name("Telemetry Dev")
+                .email("telemetry.dev@openbounty.dev")
+                .password(passwordEncoder.encode("Pass1234!"))
+                .role(Role.ROLE_DEVELOPER)
+                .reputationScore(100)
+                .build());
+
+        clientToken = jwtService.generateToken(client);
+    }
+
+    @Test
+    @DisplayName("CorrelationIdFilter generates X-Correlation-ID when absent and propagates caller trace ID when provided")
+    void testCorrelationIdPropagation() throws Exception {
+        MvcResult autoGenerated = mockMvc.perform(get("/api/bounties"))
+                .andExpect(status().isOk())
+                .andExpect(header().exists(CorrelationIdFilter.CORRELATION_ID_HEADER))
+                .andReturn();
+
+        String generatedId = autoGenerated.getResponse().getHeader(CorrelationIdFilter.CORRELATION_ID_HEADER);
+        assertThat(generatedId).isNotBlank();
+
+        mockMvc.perform(get("/api/bounties")
+                        .header(CorrelationIdFilter.CORRELATION_ID_HEADER, "trace-req-98765"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(CorrelationIdFilter.CORRELATION_ID_HEADER, "trace-req-98765"));
+    }
+
+    @Test
+    @DisplayName("Business operations record custom Micrometer counters/timers and expose /actuator/prometheus")
+    void testPrometheusTelemetryAndCustomMeters() throws Exception {
+        double initialBountiesFunded = meterRegistry.counter("bounties.funded.total").count();
+        double initialMilestonesApproved = meterRegistry.counter("milestones.approved.total").count();
+        double initialLedgerTxns = meterRegistry.counter("ledger.transactions.count").count();
+
+        BountyCreateRequest createReq = BountyCreateRequest.builder()
+                .title("Observability Instrumented Bounty")
+                .description("Verify Micrometer Prometheus telemetry counters and timers.")
+                .category(BountyCategory.DEVOPS_CLOUD)
+                .rewardAmount(new BigDecimal("1500.00"))
+                .deadline(LocalDate.now().plusDays(14))
+                .build();
+
+        mockMvc.perform(post("/api/bounties")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated());
+
+        Bounty bounty = bountyRepository.findAll().get(0);
+        bounty.setStatus(BountyStatus.IN_PROGRESS);
+        bounty.setAssignedDeveloper(dev);
+        bounty = bountyRepository.save(bounty);
+
+        Proposal proposal = proposalRepository.save(Proposal.builder()
+                .bounty(bounty)
+                .developer(dev)
+                .approachDescription("Telemetry verification proposal")
+                .proposedAmount(new BigDecimal("1500.00"))
+                .estimatedDays(5)
+                .status(ProposalStatus.ACCEPTED)
+                .build());
+
+        Milestone milestone = milestoneRepository.save(Milestone.builder()
+                .proposal(proposal)
+                .title("Prometheus Instrumentation")
+                .deliverableUrl("https://github.com/openbounty/repo/pull/1")
+                .status(MilestoneStatus.SUBMITTED)
+                .submittedAt(LocalDateTime.now())
+                .build());
+
+        escrowLedgerService.lockBountyEscrow(bounty);
+
+        mockMvc.perform(patch("/api/milestones/" + milestone.getId() + "/approve")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk());
+
+        assertThat(meterRegistry.counter("bounties.funded.total").count()).isEqualTo(initialBountiesFunded + 1.0);
+        assertThat(meterRegistry.counter("milestones.approved.total").count()).isEqualTo(initialMilestonesApproved + 1.0);
+        assertThat(meterRegistry.timer("milestones.approved.duration").count()).isGreaterThanOrEqualTo(1L);
+        assertThat(meterRegistry.counter("ledger.transactions.count").count()).isEqualTo(initialLedgerTxns + 1.0);
+
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bounties_funded_total")))
+                .andExpect(content().string(containsString("milestones_approved_total")))
+                .andExpect(content().string(containsString("milestones_approved_duration_seconds")))
+                .andExpect(content().string(containsString("ledger_transactions_count_total")));
+    }
+}

@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.OpenBountyMetrics;
 import com.openbounty.enums.DisputeDecision;
 import com.openbounty.enums.EntryType;
 import com.openbounty.enums.LedgerAccount;
@@ -21,6 +22,7 @@ import com.openbounty.repository.projection.AccountBalanceProjection;
 import com.openbounty.validator.LedgerBalanceValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +47,18 @@ public class EscrowLedgerService {
     private final LedgerBalanceValidator balanceValidator;
     private final BountyRepository bountyRepository;
     private final MilestoneRepository milestoneRepository;
+
+    @Autowired(required = false)
+    private OpenBountyMetrics metrics;
+
+    private LedgerTransaction saveBalancedTransaction(LedgerTransaction txn) {
+        balanceValidator.validate(txn);
+        LedgerTransaction saved = transactionRepository.save(txn);
+        if (metrics != null) {
+            metrics.recordLedgerTransaction();
+        }
+        return saved;
+    }
 
     /**
      * Locks bounty reward funds into escrow upon bounty publication.
@@ -83,8 +97,7 @@ public class EscrowLedgerService {
                 .amount(amount)
                 .build());
 
-        balanceValidator.validate(txn);
-        LedgerTransaction savedTxn = transactionRepository.save(txn);
+        LedgerTransaction savedTxn = saveBalancedTransaction(txn);
         log.info("Locked {} in escrow for bounty ID: {} [TxnRef: {}]", amount, bounty.getId(), txnRef);
         return savedTxn;
     }
@@ -130,8 +143,7 @@ public class EscrowLedgerService {
                 .amount(remainingEscrow)
                 .build());
 
-        balanceValidator.validate(txn);
-        LedgerTransaction savedTxn = transactionRepository.save(txn);
+        LedgerTransaction savedTxn = saveBalancedTransaction(txn);
         log.info("Refunded {} escrow for cancelled bounty ID: {} [TxnRef: {}]", remainingEscrow, bounty.getId(), txnRef);
         return savedTxn;
     }
@@ -234,8 +246,7 @@ public class EscrowLedgerService {
                 .amount(platformFee)
                 .build());
 
-        balanceValidator.validate(txn);
-        LedgerTransaction savedTxn = transactionRepository.save(txn);
+        LedgerTransaction savedTxn = saveBalancedTransaction(txn);
         log.info("Disbursed payout for milestone ID: {} [Gross: {}, Dev: {}, Platform Fee: {}, TxnRef: {}]",
                 milestone.getId(), grossMilestoneAmount, developerNet, platformFee, txnRef);
 
@@ -354,8 +365,7 @@ public class EscrowLedgerService {
                 .amount(grossMilestoneAmount)
                 .build());
 
-        balanceValidator.validate(txn);
-        LedgerTransaction savedTxn = transactionRepository.save(txn);
+        LedgerTransaction savedTxn = saveBalancedTransaction(txn);
         log.info("Frozen {} into DISPUTE_SUSPENSE for milestone ID {} [TxnRef: {}]", grossMilestoneAmount, milestone.getId(), txnRef);
         return savedTxn;
     }
@@ -477,8 +487,7 @@ public class EscrowLedgerService {
                     .build());
         }
 
-        balanceValidator.validate(txn);
-        LedgerTransaction savedTxn = transactionRepository.save(txn);
+        LedgerTransaction savedTxn = saveBalancedTransaction(txn);
         log.info("Arbitration settled for dispute ID {} [Decision: {}, Amount: {}, TxnRef: {}]",
                 dispute.getId(), decision, amount, txnRef);
         return savedTxn;

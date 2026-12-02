@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.response.analytics.AnalyticsOverviewResponse;
 import com.openbounty.dto.response.analytics.CategoryDistributionResponse;
 import com.openbounty.enums.BountyStatus;
@@ -8,11 +9,14 @@ import com.openbounty.repository.BountyRepository;
 import com.openbounty.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Service providing aggregated platform analytics, high-level KPIs,
@@ -32,6 +36,7 @@ public class AnalyticsService {
      * @return High-level analytics overview containing counts and disbursed funds
      */
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, key = "'overview'")
     public AnalyticsOverviewResponse getOverview() {
         log.info("Computing platform analytics overview metrics");
 
@@ -69,11 +74,12 @@ public class AnalyticsService {
      * @return List of category distribution entries
      */
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, key = "'categories'")
     public List<CategoryDistributionResponse> getCategoryDistribution() {
         log.info("Computing category distribution statistics");
 
         return bountyRepository.getCategoryStatistics().stream()
                 .map(CategoryDistributionResponse::from)
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 }

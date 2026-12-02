@@ -1,5 +1,7 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
+import com.openbounty.config.OpenBountyMetrics;
 import com.openbounty.dto.request.milestone.DisputeCreateRequest;
 import com.openbounty.dto.request.milestone.DisputeResolveRequest;
 import com.openbounty.dto.response.milestone.MilestoneDisputeResponse;
@@ -26,6 +28,9 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -47,6 +52,9 @@ public class MilestoneDisputeService {
     private final BountyRepository bountyRepository;
     private final UserRepository userRepository;
     private final EscrowLedgerService escrowLedgerService;
+
+    @Autowired(required = false)
+    private OpenBountyMetrics metrics;
 
     /**
      * Files a formal dispute on a milestone deliverable, freezing escrow into DISPUTE_SUSPENSE.
@@ -112,6 +120,9 @@ public class MilestoneDisputeService {
                 .build();
 
         MilestoneDispute saved = disputeRepository.save(dispute);
+        if (metrics != null) {
+            metrics.recordDisputeFiled();
+        }
         log.info("Dispute ID {} registered for milestone ID {} with frozen escrow amount {}",
                 saved.getId(), milestoneId, frozenAmount);
 
@@ -122,6 +133,12 @@ public class MilestoneDisputeService {
      * Resolves an active dispute by administrator decree, releasing suspense escrow.
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
+    })
     public MilestoneDisputeResponse resolveDispute(Long disputeId, DisputeResolveRequest request, UserPrincipal adminUser) {
         log.info("Admin ID {} resolving dispute ID {} with decision: {}", adminUser.getId(), disputeId, request.getDecision());
 
@@ -177,6 +194,9 @@ public class MilestoneDisputeService {
         dispute.setResolvedAt(LocalDateTime.now());
 
         MilestoneDispute updated = disputeRepository.save(dispute);
+        if (metrics != null) {
+            metrics.recordDisputeResolved();
+        }
         log.info("Dispute ID {} successfully resolved as {} by admin ID {}",
                 updated.getId(), resolvedStatus, adminUser.getId());
 

@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.response.ledger.AutoReleaseSummaryResponse;
 import com.openbounty.enums.BountyStatus;
 import com.openbounty.enums.MilestoneStatus;
@@ -13,6 +14,8 @@ import com.openbounty.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +54,12 @@ public class MilestoneInactivityAutoReleaseService {
      * for longer than the specified threshold days.
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_OVERVIEW_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.ANALYTICS_CATEGORIES_CACHE, allEntries = true)
+    })
     public AutoReleaseSummaryResponse sweepAndAutoRelease(int thresholdDays) {
         LocalDateTime thresholdTime = LocalDateTime.now().minusDays(thresholdDays);
         log.info("Starting inactivity auto-release sweep for milestones submitted before {} (threshold: {} days)",

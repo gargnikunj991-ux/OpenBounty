@@ -1,5 +1,6 @@
 package com.openbounty.service;
 
+import com.openbounty.config.CacheConfig;
 import com.openbounty.dto.request.review.ReviewCreateRequest;
 import com.openbounty.dto.response.common.PagedResponse;
 import com.openbounty.dto.response.review.ReviewResponse;
@@ -18,6 +19,8 @@ import com.openbounty.repository.UserRepository;
 import com.openbounty.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -59,6 +62,10 @@ public class ReviewService {
      * @return Created ReviewResponse
      */
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.BOUNTIES_LIST_CACHE, allEntries = true),
+            @CacheEvict(value = CacheConfig.BOUNTY_DETAILS_CACHE, key = "#request.bountyId")
+    })
     public ReviewResponse createReview(ReviewCreateRequest request, UserPrincipal currentUser) {
         log.info("Review creation requested by user ID: {} for bounty ID: {}, reviewee ID: {}",
                 currentUser.getId(), request.getBountyId(), request.getRevieweeId());

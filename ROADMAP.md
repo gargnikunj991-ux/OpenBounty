@@ -206,33 +206,33 @@ This document outlines the master engineering roadmap to transform **OpenBounty*
 
 ---
 
-## Phase 12: Production Performance: Flyway Migrations, Redis Caching & Rate Limiting ⚡
-* **Status**: Planned
+## Phase 12: Production Performance: Flyway Migrations, Redis Caching & Rate Limiting ⚡ ✅
+* **Status**: Completed
 * **Goal**: Upgrade schema management to zero-downtime migrations and protect the system with distributed caching and rate limiting.
 * **Key Deliverables**:
-  1. **Flyway Versioned Migrations**:
-     - Replace Hibernate `ddl-auto` with versioned, immutable SQL scripts (`V1__init.sql` through `V4__ledger.sql`).
-  2. **Redis Distributed Caching**:
-     - Spring Cache abstraction (`@Cacheable`, `@CacheEvict`) for high-traffic read endpoints (bounty listings, categories).
-  3. **Bucket4j Distributed Rate Limiting**:
-     - Token-bucket rate limiting filter preventing credential stuffing on `/api/auth/*` and spam on bid submission.
+  1. **Phase 12A — Flyway Versioned Migrations**:
+     - Replaced Hibernate `ddl-auto` with versioned, immutable SQL scripts (`V1__init_core_schema.sql` through `V5__idempotency_and_disputes.sql`) and `ddl-auto: validate`.
+  2. **Phase 12B — Redis Distributed Caching**:
+     - Spring Cache abstraction (`CacheConfig`, `@Cacheable`, `@CacheEvict`) with dedicated Jackson JavaTime serialization for bounty listings, bounty details, and analytics endpoints.
+  3. **Phase 12C — Bucket4j Distributed Rate Limiting**:
+     - Token-bucket rate limiting filter (`RateLimitingFilter` + `RateLimitingService`) backed by Bucket4j + Redis (with in-memory fallback) protecting `/api/auth/*`, `POST /api/bounties/*/proposals`, and general API routes with RFC 7807 `429 Too Many Requests` responses.
 * **Engineering Concept**: Schema evolution safety, cache-aside pattern, token bucket algorithm.
 
 ---
 
-## Phase 13: Enterprise Testing & Observability: Testcontainers & Telemetry 🧪
-* **Status**: Planned (Senior SRE & DevOps Signal)
+## Phase 13: Enterprise Testing & Observability: Testcontainers & Telemetry 🧪 ✅
+* **Status**: Completed
 * **Goal**: Harden backend reliability with real containerized tests and production-grade observability.
 * **Key Deliverables**:
-  1. **Testcontainers Integration Test Harness**:
-     - Automated test suites executing against real, ephemeral PostgreSQL 16 and Redis Docker containers (`@Testcontainers`).
-     - Zero reliance on in-memory H2; validates native PostgreSQL locking and constraints.
-  2. **Production Observability & Metrics**:
-     - Spring Boot Actuator with `/actuator/prometheus` scraping endpoint.
-     - Custom Micrometer counters and timers: `bounties.funded.total`, `milestones.approved.duration`, `ledger.transactions.count`.
-     - Structured logging with MDC correlation IDs (`X-Correlation-ID`) for distributed tracing.
-  3. **Concurrency Load Benchmarking**:
-     - Reproducible k6 / JMeter load test scripts benchmarking throughput (1,000+ req/sec) and p99 latency under concurrent contention.
+  1. **Phase 13A — Testcontainers Integration Test Harness**:
+     - Containerized integration suite (`AbstractPostgresRedisContainerTest`, `PostgresRedisContainerIntegrationTest`) executing against ephemeral PostgreSQL 16 and Redis 7.2 Docker containers via Spring Boot `@ServiceConnection` and `@Testcontainers(disabledWithoutDocker = true)`.
+     - Validates Flyway migrations, native PostgreSQL `SELECT ... FOR UPDATE` concurrency locks, Redis caching, Bucket4j rate limiting, and double-entry ledger invariants.
+  2. **Phase 13B — Production Observability & Metrics**:
+     - Spring Boot Actuator with `/actuator/prometheus` scraping endpoint via `micrometer-registry-prometheus`.
+     - Custom Micrometer counters and timers (`OpenBountyMetrics`): `bounties.funded.total`, `bounties.funded.amount`, `milestones.approved.total`, `milestones.approved.duration`, `ledger.transactions.count`, `disputes.filed.total`, `disputes.resolved.total`.
+     - Structured logging with MDC correlation IDs (`CorrelationIdFilter`, `X-Correlation-ID`) for distributed tracing.
+  3. **Phase 13C — Concurrency Load Benchmarking**:
+     - Reproducible Grafana k6 load and contention benchmark scripts (`perf/k6/bounty-catalog-load.js`, `perf/k6/proposal-contention-stress.js`) targeting >1,000 req/sec catalog throughput, p99 < 50ms latency, and single-winner lock contention safety.
 * **Engineering Concept**: Ephemeral container testing, production telemetry, performance benchmarking.
 
 ---
